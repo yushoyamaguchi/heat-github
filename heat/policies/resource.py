@@ -54,6 +54,19 @@ deprecated_signal = policy.DeprecatedRule(
 
 resource_policies = [
     policy.DocumentedRuleDefault(
+        name=POLICY_ROOT % 'find',
+        check_str=base.PROJECT_READER,
+        scope_types=['project'],
+        description='Find the owning stack of a resource by its '
+        'physical resource ID.',
+        operations=[
+            {
+                'path': '/v1/{tenant_id}/resources',
+                'method': 'GET'
+            }
+        ]
+    ),
+    policy.DocumentedRuleDefault(
         name=POLICY_ROOT % 'index',
         check_str=base.PROJECT_READER,
         scope_types=['project'],

@@ -1,0 +1,9 @@
+---
+features:
+  - |
+    Added a new native v1 API endpoint,
+    ``GET /v1/{tenant_id}/resources?physical_resource_id=``, that
+    resolves a resource's physical resource ID (e.g. a Nova server or
+    Neutron network UUID) to the stack that owns it. Previously this
+    lookup was only available through the CFN-compatible
+    ``DescribeStackResources`` action.

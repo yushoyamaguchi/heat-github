@@ -92,6 +92,26 @@ class ResourceController(object):
         else:
             return default
 
+    @util.registered_policy_enforce
+    def find(self, req):
+        """Find the owning stack of a resource by physical resource ID."""
+        physical_resource_id = req.params.get('physical_resource_id')
+        if not physical_resource_id:
+            raise exc.HTTPBadRequest(_(
+                "Missing required query parameter 'physical_resource_id'"))
+
+        identity = self.rpc_client.find_physical_resource(
+            req.context, physical_resource_id)
+        res_identity = identifier.ResourceIdentifier(**identity)
+
+        return {'resource': {
+            rpc_api.RES_NAME: res_identity.resource_name,
+            'logical_resource_id': res_identity.resource_name,
+            rpc_api.RES_PHYSICAL_ID: physical_resource_id,
+            'links': [util.make_link(req, res_identity),
+                     util.make_link(req, res_identity.stack(), 'stack')],
+        }}
+
     @util.registered_identified_stack
     def index(self, req, identity):
         """Lists information for all resources."""

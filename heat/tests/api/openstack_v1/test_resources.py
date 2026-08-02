@@ -44,6 +44,113 @@ class ResourceControllerTest(tools.ControllerTest, common.HeatTestCase):
         cfgopts = DummyConfig()
         self.controller = resources.ResourceController(options=cfgopts)
 
+    def test_find(self, mock_enforce):
+        self._mock_enforce_setup(mock_enforce, 'find', True)
+        physical_resource_id = 'a3455d8c-9f88-404d-a85b-5315293e67de'
+        res_name = 'WikiDatabase'
+        stack_identity = identifier.HeatIdentifier(self.tenant,
+                                                   'wordpress', '1')
+        res_identity = identifier.ResourceIdentifier(resource_name=res_name,
+                                                     **stack_identity)
+
+        req = self._get('/resources',
+                        {'physical_resource_id': physical_resource_id})
+
+        mock_call = self.patchobject(rpc_client.EngineClient, 'call',
+                                     return_value=dict(res_identity))
+
+        result = self.controller.find(req, tenant_id=self.tenant)
+
+        expected = {'resource': {
+            'resource_name': res_name,
+            'logical_resource_id': res_name,
+            'physical_resource_id': physical_resource_id,
+            'links': [{'href': self._url(res_identity), 'rel': 'self'},
+                     {'href': self._url(stack_identity), 'rel': 'stack'}],
+        }}
+        self.assertEqual(expected, result)
+
+        mock_call.assert_called_once_with(
+            req.context,
+            ('find_physical_resource',
+             {'physical_resource_id': physical_resource_id}))
+
+    def test_find_missing_param(self, mock_enforce):
+        self._mock_enforce_setup(mock_enforce, 'find', True)
+        req = self._get('/resources')
+
+        mock_call = self.patchobject(rpc_client.EngineClient, 'call')
+        ex = self.assertRaises(webob.exc.HTTPBadRequest,
+                               self.controller.find, req,
+                               tenant_id=self.tenant)
+
+        self.assertIn("Missing required query parameter "
+                      "'physical_resource_id'", str(ex))
+        self.assertFalse(mock_call.called)
+
+    def test_find_nonexist(self, mock_enforce):
+        self._mock_enforce_setup(mock_enforce, 'find', True)
+        physical_resource_id = 'a3455d8c-9f88-404d-a85b-5315293e67de'
+        req = self._get('/resources',
+                        {'physical_resource_id': physical_resource_id})
+
+        error = heat_exc.EntityNotFound(entity='Resource',
+                                        name=physical_resource_id)
+        mock_call = self.patchobject(rpc_client.EngineClient, 'call',
+                                     side_effect=tools.to_remote_error(error))
+
+        resp = tools.request_with_middleware(
+            fault.FaultWrapper,
+            self.controller.find,
+            req, tenant_id=self.tenant)
+
+        self.assertEqual(404, resp.json['code'])
+        self.assertEqual('EntityNotFound', resp.json['error']['type'])
+
+        mock_call.assert_called_once_with(
+            req.context,
+            ('find_physical_resource',
+             {'physical_resource_id': physical_resource_id}))
+
+    def test_find_ambiguous(self, mock_enforce):
+        self._mock_enforce_setup(mock_enforce, 'find', True)
+        physical_resource_id = 'a3455d8c-9f88-404d-a85b-5315293e67de'
+        req = self._get('/resources',
+                        {'physical_resource_id': physical_resource_id})
+
+        error = heat_exc.PhysicalResourceIDAmbiguity(
+            phys_id=physical_resource_id)
+        mock_call = self.patchobject(rpc_client.EngineClient, 'call',
+                                     side_effect=tools.to_remote_error(error))
+
+        resp = tools.request_with_middleware(
+            fault.FaultWrapper,
+            self.controller.find,
+            req, tenant_id=self.tenant)
+
+        self.assertEqual(400, resp.json['code'])
+        self.assertEqual('PhysicalResourceIDAmbiguity',
+                         resp.json['error']['type'])
+
+        mock_call.assert_called_once_with(
+            req.context,
+            ('find_physical_resource',
+             {'physical_resource_id': physical_resource_id}))
+
+    def test_find_denied_policy(self, mock_enforce):
+        self._mock_enforce_setup(mock_enforce, 'find', False)
+        physical_resource_id = 'a3455d8c-9f88-404d-a85b-5315293e67de'
+        req = self._get('/resources',
+                        {'physical_resource_id': physical_resource_id})
+
+        resp = tools.request_with_middleware(
+            fault.FaultWrapper,
+            self.controller.find,
+            req, tenant_id=self.tenant)
+
+        self.assertEqual(403, resp.status_int)
+        self.assertIn('403 Forbidden', str(resp))
+
     def test_index(self, mock_enforce):
         self._mock_enforce_setup(mock_enforce, 'index', True)
         res_name = 'WikiDatabase'

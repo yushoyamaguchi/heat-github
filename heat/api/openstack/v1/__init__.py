@@ -303,6 +303,16 @@ class API(wsgi.Router):
 
         # Resources
         resources_resource = resources.create_resource(conf)
+        connect(controller=resources_resource, path_prefix='/{tenant_id}',
+                routes=[
+                    # Find the owning stack of a resource by physical ID
+                    {
+                        'name': 'resource_find',
+                        'url': '/resources',
+                        'action': 'find',
+                        'method': 'GET'
+                    }
+                ])
         stack_path = '/{tenant_id}/stacks/{stack_name}/{stack_id}'
         connect(controller=resources_resource, path_prefix=stack_path,
                 routes=[
